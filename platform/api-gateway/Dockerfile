@@ -1,12 +1,18 @@
-FROM eclipse-temurin:25-jdk AS build
-WORKDIR /workspace
-COPY . .
-RUN chmod +x gradlew
-ENV GRADLE_OPTS="-Xmx1g"
-RUN --mount=type=cache,target=/root/.gradle \
-    ./gradlew :platform:api-gateway:bootJar -x test --no-daemon
+FROM eclipse-temurin:25-jre-alpine
 
-FROM eclipse-temurin:25-jre
+ARG OTEL_AGENT_VERSION=2.31.1
+ARG OTEL_AGENT_SHA256=bbf83c151b6400709e2f225bdd07a04f839d9d13b8b93464241333fd25d3e3ba
+
+RUN addgroup -S appgroup && adduser -S --ingroup appgroup -H appuser
 WORKDIR /app
-COPY --from=build /workspace/platform/api-gateway/build/libs/*.jar app.jar
-ENTRYPOINT ["java", "-jar", "app.jar"]
+COPY --chown=appuser:appgroup platform/api-gateway/build/libs/*.jar app.jar
+RUN wget -O /app/opentelemetry-javaagent.jar \
+      "https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v${OTEL_AGENT_VERSION}/opentelemetry-javaagent.jar" \
+    && test -s /app/opentelemetry-javaagent.jar \
+    && echo "${OTEL_AGENT_SHA256}  /app/opentelemetry-javaagent.jar" | sha256sum -c - \
+    && chown appuser:appgroup /app/opentelemetry-javaagent.jar \
+    && chmod 0444 /app/opentelemetry-javaagent.jar
+
+USER appuser
+ENTRYPOINT ["java", "-javaagent:/app/opentelemetry-javaagent.jar", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]
+EXPOSE 8080

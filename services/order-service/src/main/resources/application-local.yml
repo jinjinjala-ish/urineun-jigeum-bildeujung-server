@@ -3,6 +3,48 @@ server:
 
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/order_db
+    url: jdbc:postgresql://${DB_HOST:localhost}:5432/order_db
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:postgres}
+  sql:
+    init:
+      mode: always
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+        highlight_sql: true
+    defer-datasource-initialization: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: order-service.order-status-consumer
+      auto-offset-reset: earliest
+    listener:
+      ack-mode: RECORD
+
+storage:
+  bucket: ${STORAGE_BUCKET:petflow-dev-uploads}
+  region: ${STORAGE_REGION:ap-northeast-2}
+  cloudfront-domain: ${STORAGE_CLOUDFRONT_DOMAIN:https://image.leechs.shop}
+  prefix: orders
+
+member-service:
+  base-url: http://${MEMBER_SERVICE_HOST:localhost}:8082
+  connect-timeout: 1s
+  read-timeout: 2s
+
+product-service:
+  base-url: http://${PRODUCT_SERVICE_HOST:localhost}:8083
+  connect-timeout: 1s
+  read-timeout: 2s
+
+internal:
+  gateway-secret: ${INTERNAL_GATEWAY_SECRET}

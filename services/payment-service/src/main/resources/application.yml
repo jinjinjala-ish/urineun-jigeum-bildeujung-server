@@ -1,9 +1,24 @@
 spring:
   application:
     name: payment-service
+  mvc:
+    problemdetails:
+      enabled: true
+  jpa:
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc.time_zone: Asia/Seoul
+        default_batch_fetch_size: 100
+        type:
+          json_format_mapper: com.golajugaenyang.payment.config.PaymentJacksonJsonFormatMapper
 
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true

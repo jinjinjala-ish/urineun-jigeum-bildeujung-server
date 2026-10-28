@@ -1,7 +1,9 @@
 rootProject.name = 'golajugaenyang-server'
 
 include 'modules:common-core'
+include 'modules:common-jpa'
 include 'modules:common-security'
+include 'modules:common-storage'
 include 'modules:common-event'
 include 'modules:common-test'
 
@@ -12,3 +14,5 @@ include 'services:member-service'
 include 'services:product-service'
 include 'services:order-service'
 include 'services:payment-service'
+include 'services:review-service'
+include 'services:notification-service'
