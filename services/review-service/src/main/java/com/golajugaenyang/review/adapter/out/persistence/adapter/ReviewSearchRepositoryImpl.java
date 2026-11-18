@@ -3,6 +3,7 @@ package com.golajugaenyang.review.adapter.out.persistence.adapter;
 import static com.golajugaenyang.review.adapter.out.persistence.entity.QReviewJpaEntity.reviewJpaEntity;
 import static com.golajugaenyang.review.adapter.out.persistence.entity.QReviewRecommendJpaEntity.reviewRecommendJpaEntity;
 
+import com.golajugaenyang.review.adapter.out.persistence.entity.QReviewJpaEntity;
 import com.golajugaenyang.review.adapter.out.persistence.entity.QReviewPetSnapshotEmbeddable;
 import com.golajugaenyang.review.adapter.out.persistence.entity.ReviewJpaEntity;
 import com.golajugaenyang.review.adapter.out.persistence.mapper.ReviewMapper;
@@ -15,6 +16,7 @@ import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.types.Order;
 import com.querydsl.core.types.OrderSpecifier;
 import com.querydsl.core.types.Projections;
+import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import java.util.List;
@@ -82,12 +84,12 @@ public class ReviewSearchRepositoryImpl implements ReviewSearchRepository {
         where.and(reviewJpaEntity.productId.eq(criteria.productId()));
 
         // 아래 필터(species~weightMax)는 전부 "리뷰에 딸린 펫들 중 같은 한 마리"가
-        // 전부 만족해야 함 - .any()를 필터 개수만큼 따로 부르면 QueryDSL이 그때마다
-        // 별도 EXISTS 서브쿼리를 만들어서, 조건마다 다른 펫이 걸려도 매칭돼버림
-        // (예: 대형견 1마리 + 5kg 고양이 1마리인 리뷰가 "대형견 AND 5kg 이하"에 걸림).
-        // 그래서 같은 QReviewPetSnapshotEmbeddable 참조 하나를 재사용해서 한 EXISTS
-        // 안에 모든 조건을 몰아넣는다.
-        QReviewPetSnapshotEmbeddable pet = reviewJpaEntity.pets.any();
+        // 전부 만족해야 함 - pets.any()는 참조를 재사용해도 조건마다 별도 EXISTS가
+        // 생성돼서, 조건마다 다른 펫이 걸려도 매칭돼버림
+        // (예: 7살 강아지 + 5살 고양이인 리뷰가 "강아지 AND 1~5살"에 걸림).
+        // 그래서 펫 별칭을 직접 만들고 existsPetMatching()으로 한 EXISTS 안에 모든 조건을 몰아넣는다.
+        QReviewJpaEntity petOwner = new QReviewJpaEntity("petOwner");
+        QReviewPetSnapshotEmbeddable pet = new QReviewPetSnapshotEmbeddable("pet");
         BooleanBuilder petCondition = new BooleanBuilder();
         boolean hasPetCondition = false;
 
@@ -120,7 +122,7 @@ public class ReviewSearchRepositoryImpl implements ReviewSearchRepository {
             hasPetCondition = true;
         }
         if (hasPetCondition) {
-            where.and(petCondition);
+            where.and(existsPetMatching(petOwner, pet, petCondition));
         }
 
         if (criteria.healthConcerns() != null && !criteria.healthConcerns().isEmpty()) {
@@ -136,7 +138,8 @@ public class ReviewSearchRepositoryImpl implements ReviewSearchRepository {
         if (criteria.personalizedSpecies() != null || criteria.personalizedAge() != null
                 || criteria.personalizedWeight() != null || criteria.personalizedNeutered() != null
                 || criteria.personalizedBreedSize() != null) {
-            QReviewPetSnapshotEmbeddable personalizedPet = reviewJpaEntity.pets.any();
+            QReviewJpaEntity personalizedPetOwner = new QReviewJpaEntity("personalizedPetOwner");
+            QReviewPetSnapshotEmbeddable personalizedPet = new QReviewPetSnapshotEmbeddable("personalizedPet");
             BooleanBuilder personalizedCondition = new BooleanBuilder();
             if (criteria.personalizedSpecies() != null) {
                 personalizedCondition.and(personalizedPet.species.eq(criteria.personalizedSpecies()));
@@ -156,7 +159,7 @@ public class ReviewSearchRepositoryImpl implements ReviewSearchRepository {
             if (criteria.personalizedBreedSize() != null) {
                 personalizedCondition.and(personalizedPet.breedSize.eq(criteria.personalizedBreedSize()));
             }
-            where.and(personalizedCondition);
+            where.and(existsPetMatching(personalizedPetOwner, personalizedPet, personalizedCondition));
         }
 
         // 건강 관심정보는 펫 단위가 아니라 리뷰 단위 컬렉션이라, 대상 펫의 건강 관심정보 중
@@ -166,6 +169,15 @@ public class ReviewSearchRepositoryImpl implements ReviewSearchRepository {
         }
 
         return where;
+    }
+
+    private BooleanExpression existsPetMatching(QReviewJpaEntity owner, QReviewPetSnapshotEmbeddable pet,
+                                                BooleanBuilder petCondition) {
+        return JPAExpressions.selectOne()
+                .from(owner)
+                .join(owner.pets, pet)
+                .where(owner.id.eq(reviewJpaEntity.id), petCondition)
+                .exists();
     }
 
     private OrderSpecifier<?> orderSpecifier(ReviewSortType sort) {
