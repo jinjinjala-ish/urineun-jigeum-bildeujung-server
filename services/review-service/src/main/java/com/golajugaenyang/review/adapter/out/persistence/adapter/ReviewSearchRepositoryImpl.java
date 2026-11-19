@@ -36,7 +36,7 @@ public class ReviewSearchRepositoryImpl implements ReviewSearchRepository {
         List<ReviewJpaEntity> results = queryFactory
                 .selectFrom(reviewJpaEntity)
                 .where(baseWhere(criteria))
-                .orderBy(orderSpecifier(criteria.sort()))
+                .orderBy(orderSpecifier(criteria.sort()), reviewJpaEntity.id.desc())
                 .offset((long) criteria.page() * criteria.size())
                 .limit(criteria.size())
                 .fetch();
