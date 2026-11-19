@@ -3,7 +3,6 @@ package com.golajugaenyang.review.adapter.out.persistence.adapter;
 import static com.golajugaenyang.review.adapter.out.persistence.entity.QReviewJpaEntity.reviewJpaEntity;
 import static com.golajugaenyang.review.adapter.out.persistence.entity.QReviewRecommendJpaEntity.reviewRecommendJpaEntity;
 
-import com.golajugaenyang.review.adapter.out.persistence.entity.QReviewJpaEntity;
 import com.golajugaenyang.review.adapter.out.persistence.entity.QReviewPetSnapshotEmbeddable;
 import com.golajugaenyang.review.adapter.out.persistence.entity.ReviewJpaEntity;
 import com.golajugaenyang.review.adapter.out.persistence.mapper.ReviewMapper;
@@ -88,7 +87,6 @@ public class ReviewSearchRepositoryImpl implements ReviewSearchRepository {
         // 생성돼서, 조건마다 다른 펫이 걸려도 매칭돼버림
         // (예: 7살 강아지 + 5살 고양이인 리뷰가 "강아지 AND 1~5살"에 걸림).
         // 그래서 펫 별칭을 직접 만들고 existsPetMatching()으로 한 EXISTS 안에 모든 조건을 몰아넣는다.
-        QReviewJpaEntity petOwner = new QReviewJpaEntity("petOwner");
         QReviewPetSnapshotEmbeddable pet = new QReviewPetSnapshotEmbeddable("pet");
         BooleanBuilder petCondition = new BooleanBuilder();
         boolean hasPetCondition = false;
@@ -122,7 +120,7 @@ public class ReviewSearchRepositoryImpl implements ReviewSearchRepository {
             hasPetCondition = true;
         }
         if (hasPetCondition) {
-            where.and(existsPetMatching(petOwner, pet, petCondition));
+            where.and(existsPetMatching(pet, petCondition));
         }
 
         if (criteria.healthConcerns() != null && !criteria.healthConcerns().isEmpty()) {
@@ -138,7 +136,6 @@ public class ReviewSearchRepositoryImpl implements ReviewSearchRepository {
         if (criteria.personalizedSpecies() != null || criteria.personalizedAge() != null
                 || criteria.personalizedWeight() != null || criteria.personalizedNeutered() != null
                 || criteria.personalizedBreedSize() != null) {
-            QReviewJpaEntity personalizedPetOwner = new QReviewJpaEntity("personalizedPetOwner");
             QReviewPetSnapshotEmbeddable personalizedPet = new QReviewPetSnapshotEmbeddable("personalizedPet");
             BooleanBuilder personalizedCondition = new BooleanBuilder();
             if (criteria.personalizedSpecies() != null) {
@@ -159,7 +156,7 @@ public class ReviewSearchRepositoryImpl implements ReviewSearchRepository {
             if (criteria.personalizedBreedSize() != null) {
                 personalizedCondition.and(personalizedPet.breedSize.eq(criteria.personalizedBreedSize()));
             }
-            where.and(existsPetMatching(personalizedPetOwner, personalizedPet, personalizedCondition));
+            where.and(existsPetMatching(personalizedPet, personalizedCondition));
         }
 
         // 건강 관심정보는 펫 단위가 아니라 리뷰 단위 컬렉션이라, 대상 펫의 건강 관심정보 중
@@ -171,12 +168,10 @@ public class ReviewSearchRepositoryImpl implements ReviewSearchRepository {
         return where;
     }
 
-    private BooleanExpression existsPetMatching(QReviewJpaEntity owner, QReviewPetSnapshotEmbeddable pet,
-                                                BooleanBuilder petCondition) {
+    private BooleanExpression existsPetMatching(QReviewPetSnapshotEmbeddable pet, BooleanBuilder petCondition) {
         return JPAExpressions.selectOne()
-                .from(owner)
-                .join(owner.pets, pet)
-                .where(owner.id.eq(reviewJpaEntity.id), petCondition)
+                .from(reviewJpaEntity.pets, pet)
+                .where(petCondition)
                 .exists();
     }
 
