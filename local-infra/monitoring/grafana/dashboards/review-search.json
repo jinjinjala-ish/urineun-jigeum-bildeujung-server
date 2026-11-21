@@ -1,0 +1,77 @@
+{
+  "uid": "review-search",
+  "title": "리뷰 목록 조회 부하 테스트",
+  "schemaVersion": 39,
+  "refresh": "5s",
+  "time": { "from": "now-10m", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "title": "초당 처리량 (req/s)",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(http_server_requests_seconds_count{instance=\"host.docker.internal:8086\", uri=\"/api/v1/reviews/products/{productId}\"}[15s]))",
+          "legendFormat": "review-service"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "응답 시간 p95 (ms)",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{instance=\"host.docker.internal:8086\", uri=\"/api/v1/reviews/products/{productId}\"}[15s])))",
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "DB 연결 풀 (HikariCP)",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hikaricp_connections_active{instance=\"host.docker.internal:8086\"}",
+          "legendFormat": "active (사용 중)"
+        },
+        {
+          "refId": "B",
+          "expr": "hikaricp_connections_pending{instance=\"host.docker.internal:8086\"}",
+          "legendFormat": "pending (대기 중)"
+        },
+        {
+          "refId": "C",
+          "expr": "hikaricp_connections_max{instance=\"host.docker.internal:8086\"}",
+          "legendFormat": "max"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "CPU 사용률 (review-service)",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "max": 1, "min": 0 }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "process_cpu_usage{instance=\"host.docker.internal:8086\"}",
+          "legendFormat": "process"
+        }
+      ]
+    }
+  ]
+}
