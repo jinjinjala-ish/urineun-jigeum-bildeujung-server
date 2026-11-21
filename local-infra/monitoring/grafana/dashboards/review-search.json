@@ -72,6 +72,36 @@
           "legendFormat": "process"
         }
       ]
+    },
+    {
+      "id": 5,
+      "title": "DB 연결 획득 대기 시간 평균 (ms)",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 16, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1000 * rate(hikaricp_connections_acquire_seconds_sum{instance=\"host.docker.internal:8086\"}[15s]) / rate(hikaricp_connections_acquire_seconds_count{instance=\"host.docker.internal:8086\"}[15s])",
+          "legendFormat": "acquire"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "DB 연결 사용 시간 평균 (ms)",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 16, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1000 * rate(hikaricp_connections_usage_seconds_sum{instance=\"host.docker.internal:8086\"}[15s]) / rate(hikaricp_connections_usage_seconds_count{instance=\"host.docker.internal:8086\"}[15s])",
+          "legendFormat": "usage"
+        }
+      ]
     }
   ]
 }
