@@ -6,6 +6,7 @@ import jakarta.persistence.*;
 import java.util.List;
 import java.util.Set;
 import lombok.*;
+import org.hibernate.annotations.BatchSize;
 
 import java.time.Instant;
 
@@ -53,12 +54,14 @@ public class ReviewJpaEntity extends BaseTimeEntity {
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "review_pet", joinColumns = @JoinColumn(name = "review_id"))
+    @BatchSize(size = 100)
     @Builder.Default
     private List<ReviewPetSnapshotEmbeddable> pets = List.of();
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "review_health_concern", joinColumns = @JoinColumn(name = "review_id"))
     @Column(name = "concern_code")
+    @BatchSize(size = 100)
     @Builder.Default
     private Set<String> petHealthConcernCodes = Set.of();
 }
