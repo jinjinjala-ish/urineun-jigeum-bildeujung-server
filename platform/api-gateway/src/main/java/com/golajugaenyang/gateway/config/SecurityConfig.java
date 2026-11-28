@@ -1,6 +1,5 @@
 package com.golajugaenyang.gateway.config;
 
-import com.golajugaenyang.gateway.security.RedisBlacklistJwtDecoder;
 import com.golajugaenyang.gateway.security.TokenBlacklistCache;
 import com.golajugaenyang.gateway.security.TokenBlacklistValidator;
 import org.springframework.beans.factory.annotation.Value;
@@ -8,7 +7,6 @@ import org.springframework.boot.webclient.autoconfigure.WebClientSsl;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
-import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
@@ -51,9 +49,7 @@ public class SecurityConfig {
     public ReactiveJwtDecoder jwtDecoder(
         @Value("${jwt.jwks-uri}") String jwksUri,
         @Value("${internal.mtls.enabled:false}") boolean internalMtlsEnabled,
-        @Value("${blacklist.mode:cache}") String blacklistMode,
         TokenBlacklistCache blacklistCache,
-        ReactiveStringRedisTemplate redisTemplate,
         WebClient.Builder webClientBuilder,
         WebClientSsl webClientSsl
     ) {
@@ -66,14 +62,6 @@ public class SecurityConfig {
         }
 
         NimbusReactiveJwtDecoder decoder = decoderBuilder.build();
-
-        if ("redis".equals(blacklistMode)) {
-            decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefault(),
-                new AccessTokenTypeValidator()
-            ));
-            return new RedisBlacklistJwtDecoder(decoder, redisTemplate);
-        }
 
         OAuth2TokenValidator<Jwt> validator = new DelegatingOAuth2TokenValidator<>(
             JwtValidators.createDefault(),
