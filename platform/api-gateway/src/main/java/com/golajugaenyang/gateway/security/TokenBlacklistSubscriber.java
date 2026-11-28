@@ -14,6 +14,8 @@ import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.ReactiveRedisMessageListenerContainer;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
+import reactor.util.retry.Retry;
 
 @Component
 public class TokenBlacklistSubscriber {
@@ -23,8 +25,11 @@ public class TokenBlacklistSubscriber {
     private static final Duration RESYNC_DELAY = Duration.ofSeconds(1);
     private static final Logger log = LoggerFactory.getLogger(TokenBlacklistSubscriber.class);
 
+    private static final Duration RETRY_MIN_BACKOFF = Duration.ofSeconds(1);
+    private static final Duration RETRY_MAX_BACKOFF = Duration.ofSeconds(30);
+
     private final TokenBlacklistCache blacklistCache;
-    private final ReactiveRedisMessageListenerContainer listenerContainer;
+    private final ReactiveRedisConnectionFactory connectionFactory;
     private final ReactiveStringRedisTemplate reactiveRedisTemplate;
     private final ClientResources clientResources;
 
@@ -35,20 +40,38 @@ public class TokenBlacklistSubscriber {
         ClientResources clientResources
     ) {
         this.blacklistCache = blacklistCache;
-        this.listenerContainer = new ReactiveRedisMessageListenerContainer(connectionFactory);
+        this.connectionFactory = connectionFactory;
         this.reactiveRedisTemplate = reactiveRedisTemplate;
         this.clientResources = clientResources;
     }
 
     @EventListener(ApplicationReadyEvent.class)
     public void subscribe() {
-        recoverFromRedis().block();
-
-        listenerContainer.receive(ChannelTopic.of(CHANNEL))
-            .doOnNext(message -> handle(message.getMessage()))
-            .subscribe();
+        createListenerContainer()
+            .retryWhen(retryForever("블랙리스트 구독 연결"))
+            .flatMapMany(container -> recoverFromRedis()
+                .retryWhen(retryForever("블랙리스트 복구"))
+                .doOnNext(count -> log.info("기동 시 블랙리스트 복구: {}건", count))
+                .thenMany(container.receive(ChannelTopic.of(CHANNEL))))
+            .subscribe(
+                message -> handle(message.getMessage()),
+                e -> log.error("블랙리스트 구독이 종료되었습니다", e)
+            );
 
         resyncOnReconnect();
+    }
+
+    private Mono<ReactiveRedisMessageListenerContainer> createListenerContainer() {
+        return Mono.fromCallable(() -> new ReactiveRedisMessageListenerContainer(connectionFactory))
+            .subscribeOn(Schedulers.boundedElastic());
+    }
+
+    private Retry retryForever(String task) {
+        return Retry.backoff(Long.MAX_VALUE, RETRY_MIN_BACKOFF)
+            .maxBackoff(RETRY_MAX_BACKOFF)
+            .doBeforeRetry(signal -> log.warn(
+                "{} 실패, 재시도 {}회차. 복구 전까지 블랙리스트가 비어 있을 수 있음: {}",
+                task, signal.totalRetries() + 1, signal.failure().getMessage()));
     }
 
     private void resyncOnReconnect() {
