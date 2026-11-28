@@ -1,0 +1,116 @@
+{
+  "uid": "gateway-blacklist",
+  "title": "게이트웨이 블랙리스트 조회 비교",
+  "schemaVersion": 39,
+  "refresh": "5s",
+  "time": { "from": "now-10m", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "title": "게이트웨이 상태 코드별 처리량 (req/s)",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{instance=\"host.docker.internal:8080\", uri!~\"/actuator.*\"}[15s]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "게이트웨이 응답 시간 p95 (ms)",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{instance=\"host.docker.internal:8080\", uri!~\"/actuator.*\"}[15s])))",
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "블랙리스트 조회 횟수 (회/s)",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(cache_gets_total{instance=\"host.docker.internal:8080\", cache=\"token-blacklist\"}[15s]))",
+          "legendFormat": "Caffeine 조회"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (db_operation) (rate(lettuce_seconds_count{instance=\"host.docker.internal:8080\"}[15s]))",
+          "legendFormat": "Redis {{db_operation}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Redis 명령 평균 응답 시간 (ms)",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1000 * sum by (db_operation) (rate(lettuce_seconds_sum{instance=\"host.docker.internal:8080\"}[15s])) / sum by (db_operation) (rate(lettuce_seconds_count{instance=\"host.docker.internal:8080\"}[15s]))",
+          "legendFormat": "{{db_operation}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "CPU 사용률",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 16, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "max": 1, "min": 0 }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "process_cpu_usage{instance=\"host.docker.internal:8080\"}",
+          "legendFormat": "api-gateway"
+        },
+        {
+          "refId": "B",
+          "expr": "process_cpu_usage{instance=\"host.docker.internal:8082\"}",
+          "legendFormat": "member-service"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "member-service DB 연결 풀 (HikariCP)",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 16, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hikaricp_connections_active{instance=\"host.docker.internal:8082\"}",
+          "legendFormat": "active (사용 중)"
+        },
+        {
+          "refId": "B",
+          "expr": "hikaricp_connections_pending{instance=\"host.docker.internal:8082\"}",
+          "legendFormat": "pending (대기 중)"
+        },
+        {
+          "refId": "C",
+          "expr": "hikaricp_connections_max{instance=\"host.docker.internal:8082\"}",
+          "legendFormat": "max"
+        }
+      ]
+    }
+  ]
+}
