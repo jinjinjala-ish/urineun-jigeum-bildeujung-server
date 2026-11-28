@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.redis.connection.ReactiveRedisConnectionFactory;
+import org.springframework.data.redis.connection.ReactiveSubscription;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.listener.ChannelTopic;
@@ -49,12 +50,17 @@ public class TokenBlacklistSubscriber {
     public void subscribe() {
         createListenerContainer()
             .retryWhen(retryForever("블랙리스트 구독 연결"))
-            .flatMapMany(container -> recoverFromRedis()
-                .retryWhen(retryForever("블랙리스트 복구"))
-                .doOnNext(count -> log.info("기동 시 블랙리스트 복구: {}건", count))
-                .thenMany(container.receive(ChannelTopic.of(CHANNEL))))
+            .flatMap(container -> container.receiveLater(ChannelTopic.of(CHANNEL)))
+            .flatMapMany(messages -> {
+                log.info("블랙리스트 채널 구독 완료, 복구 시작");
+                Mono<String> recovery = recoverFromRedis()
+                    .retryWhen(retryForever("블랙리스트 복구"))
+                    .doOnNext(count -> log.info("기동 시 블랙리스트 복구: {}건", count))
+                    .then(Mono.empty());
+                return messages.map(ReactiveSubscription.Message::getMessage).mergeWith(recovery);
+            })
             .subscribe(
-                message -> handle(message.getMessage()),
+                this::handle,
                 e -> log.error("블랙리스트 구독이 종료되었습니다", e)
             );
 
